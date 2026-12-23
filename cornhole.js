@@ -1,45 +1,65 @@
+import { toast, confirmDialog } from './useful.js';
+
+const $ = (id) => document.getElementById(id);
+
+/** Small DOM helper: element with class and text. */
+function h(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
 // ── PWA: Service worker registration ─────────────────────────────────────────
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
 // ── PWA: Canvas icon (fallback for apple-touch-icon / favicon) ────────────────
+// Colours come from the useful-design tokens, so the icon follows the design.
 (function () {
+  const css = getComputedStyle(document.documentElement);
+  const action = css.getPropertyValue('--color-action-strong').trim() || '#446ea8';
   const c = document.createElement('canvas'); c.width = c.height = 192;
   const x = c.getContext('2d');
-  x.fillStyle = '#5755d9'; x.beginPath(); x.roundRect(0, 0, 192, 192, 36); x.fill();
+  x.fillStyle = action; x.beginPath(); x.roundRect(0, 0, 192, 192, 36); x.fill();
   x.fillStyle = 'rgba(255,255,255,.18)'; x.beginPath(); x.roundRect(16, 16, 160, 160, 24); x.fill();
   x.fillStyle = '#fff'; x.beginPath(); x.arc(96, 96, 30, 0, Math.PI * 2); x.fill();
-  x.fillStyle = '#5755d9'; x.beginPath(); x.arc(96, 96, 18, 0, Math.PI * 2); x.fill();
+  x.fillStyle = action; x.beginPath(); x.arc(96, 96, 18, 0, Math.PI * 2); x.fill();
   x.strokeStyle = 'rgba(255,255,255,.8)'; x.lineWidth = 4; x.beginPath(); x.arc(96, 96, 48, 0, Math.PI * 2); x.stroke();
   const icon = c.toDataURL('image/png');
-  ['apple-touch-icon', 'icon'].forEach(r => {
+  ['apple-touch-icon', 'icon'].forEach((r) => {
     const l = document.createElement('link'); l.rel = r; l.href = icon; document.head.appendChild(l);
   });
 })();
 
 // ── Offline banner ────────────────────────────────────────────────────────────
-const offBanner = document.getElementById('offlineBanner');
-function updOnline() { offBanner.style.display = navigator.onLine ? 'none' : 'block'; }
+function updOnline() { $('offlineBanner').hidden = navigator.onLine; }
 window.addEventListener('online', updOnline);
 window.addEventListener('offline', updOnline);
 updOnline();
 
 // ── iOS install hint ──────────────────────────────────────────────────────────
 if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone && !localStorage.getItem('ch-hint')) {
-  setTimeout(() => { document.getElementById('installHint').style.display = 'block'; }, 2500);
+  setTimeout(() => { $('installHint').hidden = false; }, 2500);
 }
-document.getElementById('dismissHintBtn').addEventListener('click', () => {
-  document.getElementById('installHint').style.display = 'none';
+$('dismissHintBtn').addEventListener('click', () => {
+  $('installHint').hidden = true;
   localStorage.setItem('ch-hint', '1');
 });
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let scores = [0, 0], inp = [0, 0], round = 1, exactMode = true, history = [], gameOver = false;
-let firstStarter = 0; // hvilket hold (0 eller 1) starter runde 1 — runder alternerer herfra
+let firstStarter = 0; // which team (0 or 1) starts round 1 — rounds alternate from here
+// bagState[team][bag]: 0 = empty, 1 = board (1pt), 3 = hole (3pt)
+let bagState = [[0, 0, 0, 0], [0, 0, 0, 0]];
+const BAG_CYCLE = [0, 1, 3]; // empty → board → hole → empty
 
-// Each history entry: { round, raw0, raw1, n0, n1, preScores, prevBust0, prevBust1, bust0, bust1 }
+// Each history entry: { round, raw0, raw1, n0, n1, preScores, bust0, bust1, starter }
 
+const teamName = (i) => $('name' + i).value.trim() || 'Hold ' + (i + 1);
+
+/** Starter is derived from the round number, so edit and delete can never leave it out of step. */
 function starterForRound(r) {
   return (firstStarter + (r - 1)) % 2;
 }
@@ -47,8 +67,8 @@ function starterForRound(r) {
 function save() {
   try {
     localStorage.setItem('ch-state', JSON.stringify({
-      scores, round, exactMode, history, gameOver, firstStarter,
-      names: [document.getElementById('name0').value, document.getElementById('name1').value]
+      scores, round, exactMode, history, gameOver, firstStarter, bagState,
+      names: [$('name0').value, $('name1').value]
     }));
   } catch (e) {}
 }
@@ -61,104 +81,97 @@ function load() {
     exactMode = s.exactMode !== undefined ? s.exactMode : true;
     history = s.history || []; gameOver = s.gameOver || false;
     firstStarter = s.firstStarter !== undefined ? s.firstStarter : 0;
-    if (s.names) {
-      document.getElementById('name0').value = s.names[0] || 'Hold 1';
-      document.getElementById('name1').value = s.names[1] || 'Hold 2';
+    if (Array.isArray(s.bagState) && s.bagState.length === 2 && s.bagState.every((t) => Array.isArray(t) && t.length === 4)) {
+      bagState = s.bagState;
     }
-    document.getElementById('modePill').textContent = exactMode ? 'Præcis 21' : 'Mindst 21';
-    document.getElementById('modeInfo').textContent = exactMode
-      ? 'Vinder ved præcis 21 — bust sender dig tilbage til 15'
-      : 'Vinder ved 21 eller derover';
-    syncLabels(); renderBoards(); renderHistory(); renderStarter(); renderBags(); updateAbortBtn();
-    if (gameOver) checkWin();
+    if (s.names) {
+      $('name0').value = s.names[0] || 'Hold 1';
+      $('name1').value = s.names[1] || 'Hold 2';
+    }
+    applyModeUi();
   } catch (e) {}
 }
 
+// ── Labels and names ──────────────────────────────────────────────────────────
 function syncLabels() {
-  const n0 = document.getElementById('name0').value || 'Hold 1';
-  const n1 = document.getElementById('name1').value || 'Hold 2';
-  document.getElementById('inputLabel0').textContent = n0;
-  document.getElementById('inputLabel1').textContent = n1;
-  document.getElementById('editLabel0').textContent = n0;
-  document.getElementById('editLabel1').textContent = n1;
+  for (let i = 0; i < 2; i++) {
+    $('inputLabel' + i).textContent = teamName(i);
+    $('editLabel' + i).textContent = teamName(i);
+  }
   renderStarter();
   renderBags();
+  renderHistory();
 }
-document.getElementById('name0').addEventListener('input', () => { syncLabels(); save(); });
-document.getElementById('name1').addEventListener('input', () => { syncLabels(); save(); });
+for (const i of [0, 1]) {
+  $('name' + i).addEventListener('input', () => { syncLabels(); save(); });
+  $('name' + i).addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+}
 
 // ── Starter indicator ─────────────────────────────────────────────────────────
 function renderStarter() {
   const s = starterForRound(round);
-  const n0 = document.getElementById('name0').value || 'Hold 1';
-  const n1 = document.getElementById('name1').value || 'Hold 2';
-  const sName = s === 0 ? n0 : n1;
-  document.getElementById('starterText').textContent = sName + ' starter';
-  document.getElementById('board0').classList.toggle('is-starter', s === 0);
-  document.getElementById('board1').classList.toggle('is-starter', s === 1);
+  $('starterText').textContent = teamName(s) + ' starter';
+  $('starterChip0').hidden = s !== 0;
+  $('starterChip1').hidden = s !== 1;
+  $('starterBtn').disabled = gameOver;
 }
 
 function toggleStarter() {
   if (gameOver) return;
-  // Skifter hvem der starter den AKTUELLE runde, ved at flippe firstStarter
-  // (eftersom starter alternerer strikt, flipper dette starteren for alle fremtidige runder fra nu af også,
-  // hvilket er den forventede effekt hvis man har tastet forkert ind).
+  // Starter alternates strictly, so flipping firstStarter changes who starts this round
+  // and every round after it. That is what a wrong tap at the start needs.
   firstStarter = 1 - firstStarter;
-  renderStarter(); save();
+  renderStarter(); renderHistory(); save();
 }
-document.getElementById('starterBanner').addEventListener('click', toggleStarter);
-document.getElementById('starterBanner').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleStarter(); }
-});
+$('starterBtn').addEventListener('click', toggleStarter);
 
-// ── Game logic ────────────────────────────────────────────────────────────────
-function toggleMode() {
-  exactMode = !exactMode;
-  document.getElementById('modePill').textContent = exactMode ? 'Præcis 21' : 'Mindst 21';
-  document.getElementById('modeInfo').textContent = exactMode
+// ── Mode ──────────────────────────────────────────────────────────────────────
+function applyModeUi() {
+  document.querySelectorAll('input[name="mode"]').forEach((r) => { r.checked = (r.value === 'exact') === exactMode; });
+  $('modeInfo').textContent = exactMode
     ? 'Vinder ved præcis 21 — bust sender dig tilbage til 15'
     : 'Vinder ved 21 eller derover';
-  renderBoards(); save();
 }
+document.querySelectorAll('input[name="mode"]').forEach((r) => {
+  r.addEventListener('change', () => {
+    if (!r.checked) return;
+    exactMode = r.value === 'exact';
+    applyModeUi(); renderBoards(); save();
+  });
+});
 
-// ── Bag tapper state ──────────────────────────────────────────────────────────
-// bagState[team][bag]: 0 = empty, 1 = board (1pt), 3 = hole (3pt)
-let bagState = [[0,0,0,0],[0,0,0,0]];
-const BAG_CYCLE = [0, 1, 3]; // empty → board → hole → empty
-
-function bagTotal(team) {
-  return bagState[team].reduce((s, v) => s + v, 0);
-}
+// ── Bag tapper ────────────────────────────────────────────────────────────────
+const BAG_TEXT = {
+  0: { pts: '0', label: 'Tom', say: 'tom' },
+  1: { pts: '1', label: 'Bræt', say: 'på brættet, 1 point' },
+  3: { pts: '3', label: 'Hul', say: 'i hullet, 3 point' }
+};
 
 function renderBags() {
   for (let t = 0; t < 2; t++) {
-    const btns = document.querySelectorAll(`.bag-btn[data-team="${t}"]`);
     let total = 0;
-    btns.forEach((btn, i) => {
+    document.querySelectorAll(`.ch-bag[data-team="${t}"]`).forEach((btn, i) => {
       const v = bagState[t][i];
       total += v;
       btn.dataset.state = v;
-      if (v === 0)      { btn.textContent = '⬛'; btn.setAttribute('aria-label', `Hold ${t+1} pose ${i+1}: tom`); }
-      else if (v === 1) { btn.textContent = '🟫'; btn.setAttribute('aria-label', `Hold ${t+1} pose ${i+1}: på brættet (1)`); }
-      else              { btn.textContent = '🕳️'; btn.setAttribute('aria-label', `Hold ${t+1} pose ${i+1}: i hullet (3)`); }
+      btn.disabled = gameOver;
+      btn.replaceChildren(h('span', 'ch-bag__pts', BAG_TEXT[v].pts), h('span', 'ch-bag__label', BAG_TEXT[v].label));
+      btn.setAttribute('aria-label', `${teamName(t)}, pose ${i + 1}: ${BAG_TEXT[v].say}`);
     });
     inp[t] = total;
-    document.getElementById('bagPreview' + t).textContent = total + (total === 1 ? ' point' : ' point');
+    $('bagPreview' + t).textContent = total + ' point';
   }
-  // Net preview
   const net0 = Math.max(0, inp[0] - inp[1]);
   const net1 = Math.max(0, inp[1] - inp[0]);
-  const netEl = document.getElementById('bagNetPreview');
+  const netEl = $('bagNetPreview');
   if (inp[0] === 0 && inp[1] === 0) {
     netEl.textContent = '';
   } else if (net0 === 0 && net1 === 0) {
     netEl.textContent = 'Udligner — 0 net til begge';
   } else {
-    const n0 = document.getElementById('name0').value || 'Hold 1';
-    const n1 = document.getElementById('name1').value || 'Hold 2';
     const parts = [];
-    if (net0 > 0) parts.push(`${n0} +${net0}`);
-    if (net1 > 0) parts.push(`${n1} +${net1}`);
+    if (net0 > 0) parts.push(`${teamName(0)} +${net0}`);
+    if (net1 > 0) parts.push(`${teamName(1)} +${net1}`);
     netEl.textContent = 'Net: ' + parts.join(' · ');
   }
 }
@@ -166,18 +179,21 @@ function renderBags() {
 function tapBag(team, bag) {
   if (gameOver) return;
   if (navigator.vibrate) navigator.vibrate(8);
-  const cur = bagState[team][bag];
-  const idx = BAG_CYCLE.indexOf(cur);
+  const idx = BAG_CYCLE.indexOf(bagState[team][bag]);
   bagState[team][bag] = BAG_CYCLE[(idx + 1) % BAG_CYCLE.length];
-  renderBags();
+  renderBags(); updateAbortBtn(); save();
 }
+document.querySelectorAll('.ch-bag').forEach((btn) => {
+  btn.addEventListener('click', () => tapBag(+btn.dataset.team, +btn.dataset.bag));
+});
 
 function resetBags() {
-  bagState = [[0,0,0,0],[0,0,0,0]];
+  bagState = [[0, 0, 0, 0], [0, 0, 0, 0]];
   inp = [0, 0];
   renderBags();
 }
 
+// ── Game logic ────────────────────────────────────────────────────────────────
 function applyRound(raw0, raw1, preScores) {
   const n0 = Math.max(0, raw0 - raw1), n1 = Math.max(0, raw1 - raw0);
   let s0 = preScores[0] + n0, s1 = preScores[1] + n1;
@@ -195,209 +211,257 @@ function addRound() {
   const raw0 = inp[0], raw1 = inp[1];
   const pre = [...scores];
   const { n0, n1, s0, s1, bust0, bust1 } = applyRound(raw0, raw1, pre);
-  const prevBust0 = document.getElementById('bust0').textContent;
-  const prevBust1 = document.getElementById('bust1').textContent;
-  history.push({ round, raw0, raw1, n0, n1, preScores: pre, prevBust0, prevBust1, bust0, bust1, starter: starterForRound(round) });
+  history.push({ round, raw0, raw1, n0, n1, preScores: pre, bust0, bust1, starter: starterForRound(round) });
   scores = [s0, s1]; round++;
   resetBags();
-  document.getElementById('bust0').textContent = bust0 ? 'BUST → 15' : '';
-  document.getElementById('bust1').textContent = bust1 ? 'BUST → 15' : '';
-  renderBoards(); renderHistory(); renderStarter(); updateAbortBtn(); save(); checkWin();
+  renderAll(); save(); checkWin();
 }
+
+function winnerIndex() {
+  if (exactMode) {
+    if (scores[0] === 21) return 0;
+    if (scores[1] === 21) return 1;
+    return -1;
+  }
+  if (scores[0] >= 21 && scores[1] >= 21) return scores[0] >= scores[1] ? 0 : 1;
+  if (scores[0] >= 21) return 0;
+  if (scores[1] >= 21) return 1;
+  return -1;
+}
+
+let shownScores = [null, null];
 
 function renderBoards() {
   const leading = scores[0] === scores[1] ? -1 : (scores[0] > scores[1] ? 0 : 1);
+  const w = winnerIndex();
+  const last = history[history.length - 1];
   for (let i = 0; i < 2; i++) {
-    const el = document.getElementById('score' + i);
-    const b = document.getElementById('board' + i);
-    el.textContent = scores[i];
-    b.classList.remove('winning', 'busted', 'leading');
-    if (exactMode && scores[i] === 21) b.classList.add('winning');
-    else if (!exactMode && scores[i] >= 21) b.classList.add('winning');
-    else if (leading === i && scores[i] > 0) b.classList.add('leading');
-    el.classList.add('bump'); setTimeout(() => el.classList.remove('bump'), 200);
+    const num = $('score' + i);
+    num.textContent = scores[i];
+    // Confirm a change once (D16); never on first render or when nothing changed.
+    if (shownScores[i] !== null && shownScores[i] !== scores[i]) {
+      num.classList.remove('is-changed'); void num.offsetWidth; num.classList.add('is-changed');
+    }
+    shownScores[i] = scores[i];
+
+    const card = $('board' + i);
+    card.classList.toggle('is-winning', w === i);
+    card.classList.toggle('is-leading', w < 0 && leading === i && scores[i] > 0);
+
+    // Status always carries text and a shape, never colour alone (D11).
+    const bust = last && (i === 0 ? last.bust0 : last.bust1);
+    const status = $('status' + i);
+    status.replaceChildren();
+    if (w === i) status.append(h('span', 'u-chip u-chip--good', '★ Vinder'));
+    else if (bust) status.append(h('span', 'u-chip u-chip--bad', '▼ Bust → 15'));
+    else if (w < 0 && leading === i && scores[i] > 0) status.append(h('span', 'u-chip u-chip--good', '▲ Leder'));
   }
-  document.getElementById('roundNum').textContent = round;
+  $('roundNum').textContent = round;
 }
 
 function renderHistory() {
-  const l = document.getElementById('historyList'); l.innerHTML = '';
-  if (!history.length) { l.innerHTML = '<div class="empty-note">Ingen runder endnu.</div>'; return; }
-  [...history].reverse().forEach((h, idx) => {
-    const isLast = (idx === 0);
-    const startMark = h.starter === 0
-      ? '<span class="h-starter-dot" title="Hold 1 startede"></span>'
-      : (h.starter === 1 ? '<span class="h-starter-dot" title="Hold 2 startede" style="margin-left:auto"></span>' : '');
-    const d = document.createElement('div');
-    d.className = 'h-item' + (isLast ? ' latest' : '');
-    d.innerHTML = `
-      <span class="h-rnd">R${h.round}</span>
-      <span class="h-pts ${h.n0 > 0 ? 'pos' : 'zero'}">+${h.n0}</span>
-      <span class="h-sep">—</span>
-      <span class="h-pts ${h.n1 > 0 ? 'pos' : 'zero'}">+${h.n1}</span>
-      <span class="h-actions">${isLast ? '<button class="h-btn edt" title="Ret runde">✎</button>' : ''}</span>`;
-    if (isLast) {
-      d.querySelector('.h-btn.edt').addEventListener('click', showEdit);
-    }
-    l.appendChild(d);
+  const host = $('historyList');
+  host.replaceChildren();
+  if (!history.length) {
+    const empty = h('div', 'u-empty');
+    empty.append(h('p', 'u-empty__title', 'Ingen runder endnu.'), h('span', '', 'Registrér den første runde ovenfor.'));
+    host.append(empty);
+    return;
+  }
+
+  const table = h('table', 'u-table');
+  table.append(h('caption', 'u-visually-hidden', 'Runder, nyeste først'));
+  const headRow = h('tr');
+  [['Runde', ''], [teamName(0), 'u-num'], [teamName(1), 'u-num'], ['Handling', 'u-visually-hidden']].forEach(([text, cls]) => {
+    const th = h('th', cls, text); th.scope = 'col'; headRow.append(th);
   });
+  const thead = h('thead');
+  thead.append(headRow);
+  table.append(thead);
+
+  const body = h('tbody');
+  [...history].reverse().forEach((row, idx) => {
+    const tr = h('tr');
+    tr.append(h('td', 'u-num', 'R' + row.round));
+    [0, 1].forEach((t) => {
+      const n = t === 0 ? row.n0 : row.n1;
+      const bust = t === 0 ? row.bust0 : row.bust1;
+      const td = h('td', 'u-num');
+      td.append(h('span', 'ch-pts' + (n > 0 ? '' : ' ch-pts--zero'), '+' + n));
+      if (row.starter === t) {
+        const mark = h('span', 'ch-start');
+        mark.append(h('span', '', '●'), h('span', 'u-visually-hidden', ' startede'));
+        td.append(mark);
+      }
+      if (bust) td.append(h('span', 'ch-bust', 'bust'));
+      tr.append(td);
+    });
+    const act = h('td');
+    if (idx === 0) {
+      const b = h('button', 'u-btn u-btn--secondary', 'Ret');
+      b.type = 'button';
+      b.setAttribute('aria-label', `Ret runde ${row.round}`);
+      b.addEventListener('click', showEdit);
+      act.append(b);
+    }
+    tr.append(act);
+    body.append(tr);
+  });
+  table.append(body);
+  host.append(table, h('p', 'ch-legend', '● = startede runden'));
+}
+
+// ── Win ───────────────────────────────────────────────────────────────────────
+function tile(label, value, opts = {}) {
+  const t = h('div', 'u-tile' + (opts.wide ? ' u-tile--wide' : ''));
+  t.append(h('span', 'u-tile__label', label), h('span', 'u-tile__value u-num' + (opts.lead ? ' u-tile__value--lead' : ''), String(value)));
+  return t;
 }
 
 function checkWin() {
-  let w = -1;
-  if (exactMode) {
-    if (scores[0] === 21) w = 0; else if (scores[1] === 21) w = 1;
-  } else {
-    if (scores[0] >= 21 && scores[1] >= 21) w = scores[0] >= scores[1] ? 0 : 1;
-    else if (scores[0] >= 21) w = 0;
-    else if (scores[1] >= 21) w = 1;
-  }
-  if (w < 0) return;
+  const w = winnerIndex();
+  if (w < 0) { gameOver = false; renderAll(); save(); return; }
 
   gameOver = true;
-  const name0 = document.getElementById('name0').value || 'Hold 1';
-  const name1 = document.getElementById('name1').value || 'Hold 2';
-  const wName = w === 0 ? name0 : name1;
-  document.getElementById('winTitle').textContent = wName + ' vinder!';
-  document.getElementById('winSub').textContent = scores[w] + ' point efter ' + (round - 1) + ' runder';
+  renderAll();
+  $('winTitle').textContent = teamName(w) + ' vinder!';
+  $('winSub').textContent = scores[w] + ' point efter ' + history.length + ' runder';
 
-  const totalRounds = history.length;
-  const tot0 = history.reduce((s, h) => s + h.n0, 0);
-  const tot1 = history.reduce((s, h) => s + h.n1, 0);
-  const best0 = history.reduce((m, h) => Math.max(m, h.n0), 0);
-  const best1 = history.reduce((m, h) => Math.max(m, h.n1), 0);
-  const busts0 = history.filter(h => h.bust0).length;
-  const busts1 = history.filter(h => h.bust1).length;
-  const zeros0 = history.filter(h => h.n0 === 0).length;
-  const zeros1 = history.filter(h => h.n1 === 0).length;
-  const bestRound = history.reduce((b, h) => {
-    const t = h.n0 + h.n1; return t > b.t ? { t, r: h.round } : b;
+  const name0 = teamName(0), name1 = teamName(1);
+  const tot = (k) => history.reduce((s, r) => s + r[k], 0);
+  const best = (k) => history.reduce((m, r) => Math.max(m, r[k]), 0);
+  const scoring = (k) => history.filter((r) => r[k] > 0).length;
+  const busts = (k) => history.filter((r) => r[k]).length;
+  const bestRound = history.reduce((b, r) => {
+    const t = r.n0 + r.n1; return t > b.t ? { t, r: r.round } : b;
   }, { t: -1, r: 0 });
 
-  function statRow(label, v0, v1, highlightWinner = false) {
-    const h0 = highlightWinner && w === 0, h1 = highlightWinner && w === 1;
-    return `
-      <div class="stat-item">
-        <div class="stat-label">${name0}<br>${label}</div>
-        <div class="stat-val ${h0 ? 'highlight' : ''}">${v0}</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-label">${name1}<br>${label}</div>
-        <div class="stat-val ${h1 ? 'highlight' : ''}">${v1}</div>
-      </div>`;
+  const grid = $('statsGrid');
+  grid.replaceChildren(
+    tile(`${name0} · Samlede point`, tot('n0'), { lead: w === 0 }),
+    tile(`${name1} · Samlede point`, tot('n1'), { lead: w === 1 }),
+    tile(`${name0} · Bedste runde`, best('n0')),
+    tile(`${name1} · Bedste runde`, best('n1')),
+    tile(`${name0} · Scoringsrunder`, scoring('n0')),
+    tile(`${name1} · Scoringsrunder`, scoring('n1'))
+  );
+  if (exactMode) {
+    grid.append(tile(`${name0} · Busts`, busts('bust0')), tile(`${name1} · Busts`, busts('bust1')));
   }
+  if (bestRound.t >= 0) grid.append(tile('Mest aktive runde', `R${bestRound.r} (${bestRound.t} net-point)`, { wide: true }));
 
-  document.getElementById('statsGrid').innerHTML =
-    statRow('Samlede point', tot0, tot1, true) +
-    statRow('Bedste runde', best0, best1) +
-    statRow('Scoringsrunder', totalRounds - zeros0, totalRounds - zeros1) +
-    (exactMode ? statRow('Busts', busts0, busts1) : '') +
-    `<div class="stat-item stat-wide">
-       <div class="stat-label">Mest aktive runde</div>
-       <div class="stat-val">R${bestRound.r} (${bestRound.t} net-point)</div>
-     </div>`;
-
-  document.getElementById('winModal').classList.add('active');
-  updateAbortBtn(); save();
+  const dlg = $('winDialog');
+  if (!dlg.open) { dlg.returnValue = ''; dlg.showModal(); }
+  save();
 }
+
+$('winDialog').addEventListener('close', () => {
+  const v = $('winDialog').returnValue;
+  if (v === 'new') newGame();
+  else if (v === 'undo') deleteLastRound();
+  // Escape leaves the finished game on screen; the main button then reads "Ny kamp".
+});
 
 function newGame() {
   scores = [0, 0]; inp = [0, 0]; round = 1; history = []; gameOver = false; firstStarter = 0;
-  ['score0', 'score1'].forEach(id => { document.getElementById(id).textContent = '0'; });
-  ['board0', 'board1'].forEach(id => { document.getElementById(id).classList.remove('winning', 'busted', 'leading'); });
-  ['bust0', 'bust1'].forEach(id => { document.getElementById(id).textContent = ''; });
-  document.getElementById('roundNum').textContent = '1';
-  document.getElementById('winModal').classList.remove('active');
+  shownScores = [null, null];
   resetBags();
-  renderHistory(); renderStarter(); updateAbortBtn(); localStorage.removeItem('ch-state');
+  renderAll();
+  localStorage.removeItem('ch-state');
 }
 
 function updateAbortBtn() {
-  const show = (round > 1 || scores[0] > 0 || scores[1] > 0) && !gameOver;
-  document.getElementById('abortBtn').classList.toggle('visible', show);
+  const touched = bagState.some((t) => t.some((v) => v > 0));
+  const show = (round > 1 || scores[0] > 0 || scores[1] > 0 || touched) && !gameOver;
+  $('abortBtn').hidden = !show;
 }
 
-// ── Abort sheet ───────────────────────────────────────────────────────────────
-function showAbort() { document.getElementById('abortSheet').classList.add('active'); }
-function hideAbort() { document.getElementById('abortSheet').classList.remove('active'); }
-function abortGame() { hideAbort(); newGame(); }
+function renderAll() {
+  renderBoards(); renderHistory(); renderStarter(); renderBags(); updateAbortBtn();
+  $('addRoundBtn').textContent = gameOver ? 'Ny kamp' : 'Registrér runde';
+}
 
-// ── Edit last round ───────────────────────────────────────────────────────────
+// ── Abort (cannot be undone, so it asks, D34) ─────────────────────────────────
+async function abortGame() {
+  const ok = await confirmDialog({
+    title: 'Afbryd spillet?',
+    body: 'Alle point og runder nulstilles. Det kan ikke fortrydes.',
+    confirm: 'Afbryd spillet',
+    cancel: 'Fortsæt',
+    danger: true
+  });
+  if (ok) newGame();
+}
+
+// ── Edit and delete last round ────────────────────────────────────────────────
 let editInp = [0, 0];
 
 function showEdit() {
   if (!history.length) return;
-  const h = history[history.length - 1];
-  editInp = [h.raw0, h.raw1];
-  document.getElementById('editVal0').textContent = editInp[0];
-  document.getElementById('editVal1').textContent = editInp[1];
-  document.getElementById('editSheetSub').textContent = 'Runde ' + h.round + ' — ændr de kastede point';
+  const r = history[history.length - 1];
+  editInp = [r.raw0, r.raw1];
+  $('editVal0').textContent = editInp[0];
+  $('editVal1').textContent = editInp[1];
+  $('editSheetSub').textContent = 'Runde ' + r.round + ' — ændr de kastede point';
   syncLabels();
-  document.getElementById('editSheet').classList.add('active');
-}
-
-function hideEdit() {
-  document.getElementById('editSheet').classList.remove('active');
-  document.getElementById('deleteConfirm').classList.add('is-hidden');
-  document.getElementById('deleteBtn').classList.remove('is-hidden');
+  const dlg = $('editDialog');
+  dlg.returnValue = '';
+  dlg.showModal();
 }
 
 function editChange(t, d) {
   editInp[t] = Math.max(0, editInp[t] + d);
-  document.getElementById('editVal' + t).textContent = editInp[t];
+  $('editVal' + t).textContent = editInp[t];
 }
 
 function saveEdit() {
   if (!history.length) return;
-  const h = history[history.length - 1];
-  const { n0, n1, s0, s1, bust0, bust1 } = applyRound(editInp[0], editInp[1], h.preScores);
-  h.raw0 = editInp[0]; h.raw1 = editInp[1]; h.n0 = n0; h.n1 = n1; h.bust0 = bust0; h.bust1 = bust1;
+  const r = history[history.length - 1];
+  const { n0, n1, s0, s1, bust0, bust1 } = applyRound(editInp[0], editInp[1], r.preScores);
+  r.raw0 = editInp[0]; r.raw1 = editInp[1]; r.n0 = n0; r.n1 = n1; r.bust0 = bust0; r.bust1 = bust1;
   scores = [s0, s1];
-  document.getElementById('bust0').textContent = bust0 ? 'BUST → 15' : '';
-  document.getElementById('bust1').textContent = bust1 ? 'BUST → 15' : '';
-  hideEdit();
-  renderBoards(); renderHistory(); save();
+  gameOver = false;
+  renderAll(); save(); checkWin();
 }
 
-// ── Delete last round ─────────────────────────────────────────────────────────
-function confirmDelete() {
+$('editDialog').addEventListener('close', () => {
+  const v = $('editDialog').returnValue;
+  if (v === 'save') saveEdit();
+  else if (v === 'delete') deleteLastRound();
+});
+
+function snapshot() {
+  return JSON.parse(JSON.stringify({ scores, round, history, firstStarter }));
+}
+
+function restore(s) {
+  scores = s.scores; round = s.round; history = s.history; firstStarter = s.firstStarter;
+  gameOver = false;
+  renderAll(); save(); checkWin();
+}
+
+/** Deleting can be undone, so it just does it and offers Fortryd (D34). */
+function deleteLastRound() {
   if (!history.length) return;
-  const h = history.pop();
-  scores = [...h.preScores];
-  round = h.round;
-  const prev = history[history.length - 1];
-  document.getElementById('bust0').textContent = prev ? (prev.bust0 ? 'BUST → 15' : '') : '';
-  document.getElementById('bust1').textContent = prev ? (prev.bust1 ? 'BUST → 15' : '') : '';
-  hideEdit();
-  renderBoards(); renderHistory(); renderStarter(); updateAbortBtn(); save();
+  const before = snapshot();
+  const r = history.pop();
+  scores = [...r.preScores];
+  round = r.round;
+  gameOver = false;
+  renderAll(); save();
+  toast(`Runde ${r.round} er slettet.`, { action: 'Fortryd', onAction: () => restore(before) });
 }
 
 // ── Event listeners ───────────────────────────────────────────────────────────
-document.getElementById('abortBtn').addEventListener('click', showAbort);
-document.getElementById('modeBtn').addEventListener('click', toggleMode);
-document.querySelectorAll('.bag-btn').forEach(btn => {
-  btn.addEventListener('click', () => tapBag(+btn.dataset.team, +btn.dataset.bag));
-});
-document.getElementById('addRoundBtn').addEventListener('click', addRound);
-document.getElementById('newGameBtn').addEventListener('click', newGame);
-document.getElementById('abortCancelBtn').addEventListener('click', hideAbort);
-document.getElementById('abortConfirmBtn').addEventListener('click', abortGame);
-document.getElementById('editMinus0').addEventListener('click', () => editChange(0, -1));
-document.getElementById('editPlus0').addEventListener('click', () => editChange(0, 1));
-document.getElementById('editMinus1').addEventListener('click', () => editChange(1, -1));
-document.getElementById('editPlus1').addEventListener('click', () => editChange(1, 1));
-document.getElementById('editCancelBtn').addEventListener('click', hideEdit);
-document.getElementById('saveEditBtn').addEventListener('click', saveEdit);
-document.getElementById('deleteBtn').addEventListener('click', () => {
-  document.getElementById('deleteConfirm').classList.remove('is-hidden');
-  document.getElementById('deleteBtn').classList.add('is-hidden');
-});
-document.getElementById('deleteCancelBtn').addEventListener('click', () => {
-  document.getElementById('deleteConfirm').classList.add('is-hidden');
-  document.getElementById('deleteBtn').classList.remove('is-hidden');
-});
-document.getElementById('deleteConfirmBtn').addEventListener('click', confirmDelete);
+$('abortBtn').addEventListener('click', abortGame);
+$('addRoundBtn').addEventListener('click', () => { if (gameOver) newGame(); else addRound(); });
+$('editMinus0').addEventListener('click', () => editChange(0, -1));
+$('editPlus0').addEventListener('click', () => editChange(0, 1));
+$('editMinus1').addEventListener('click', () => editChange(1, -1));
+$('editPlus1').addEventListener('click', () => editChange(1, 1));
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
-renderBags();
 load();
+syncLabels();
+renderAll();
+if (gameOver) checkWin();

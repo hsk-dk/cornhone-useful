@@ -3,7 +3,7 @@
   "short_name": "Cornhole",
   "start_url": "./cornhole.html",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#c9cfd8",
+  "theme_color": "#16263f",
   "icons": []
 }

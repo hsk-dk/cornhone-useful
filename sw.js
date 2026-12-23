@@ -1,11 +1,14 @@
-const CACHE = 'cornhole-v7';
+const CACHE = 'cornhole-v8';
+// Everything the app needs is local, so it starts without a connection.
 const APP_SHELL = [
   './',
   './cornhole.html',
   './cornhole.css',
   './cornhole.js',
-  './manifest.webmanifest',
-  'https://unpkg.com/spectre.css/dist/spectre.min.css'
+  './useful.css',
+  './useful.js',
+  './assets/background.jpg',
+  './manifest.webmanifest'
 ];
 
 self.addEventListener('install', (event) => {

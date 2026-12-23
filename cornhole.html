@@ -2,175 +2,168 @@
 <html lang="da">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Cornhole">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#16263f">
   <title>Cornhole</title>
 
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="https://unpkg.com/spectre.css/dist/spectre.min.css">
+  <link rel="stylesheet" href="./useful.css">
   <link rel="stylesheet" href="./cornhole.css">
 </head>
-<body>
-  <div id="offlineBanner" aria-live="polite">⚡ Du er offline — appen virker stadig</div>
+<body class="u-page u-page--touch-text" style="--u-background-image: url('./assets/background.jpg')">
+  <a class="u-skip-link" href="#indhold">Spring til indhold</a>
 
-  <header class="navbar">
-    <a class="navbar-brand" href="https://useful.dk/da" aria-label="Gå til Useful hjemmeside">
-      <span class="page-title">Cornhole</span>
-    </a>
-    <div class="navbar-right">
-      <button class="abort-icon-btn" id="abortBtn" title="Afbryd spil" aria-label="Afbryd spil">✕</button>
-      <button class="mode-btn" id="modeBtn" title="Skift vindbetingelse" aria-label="Skift vindbetingelse">
-        <span id="modePill" class="label label-primary">Præcis 21</span>
-      </button>
+  <header class="u-header">
+    <div class="u-header__inner">
+      <a class="u-wordmark" href="https://useful.dk/da"><span class="u-wordmark__mark"></span><span class="u-wordmark__name">Useful</span><span class="u-wordmark__app">Cornhole</span></a>
+      <div class="u-header__actions">
+        <button class="u-btn u-btn--header" id="abortBtn" type="button" hidden>Afbryd spil</button>
+      </div>
     </div>
   </header>
 
-  <main class="main">
-    <section class="score-grid" aria-label="Scoreoversigt">
-      <div class="score-card" id="board0">
-        <div class="team-name-row">
-          <span class="starter-dot" id="starterDot0" title="Starter denne runde" aria-hidden="true"></span>
-          <input class="team-name-input" id="name0" value="Hold 1" maxlength="10" autocomplete="off" aria-label="Hold 1 navn">
-        </div>
-        <div class="score-num" id="score0" aria-live="polite">0</div>
-        <div class="score-sub">point</div>
-        <div class="bust-label" id="bust0" aria-live="polite"></div>
-      </div>
-      <div class="score-card" id="board1">
-        <div class="team-name-row">
-          <span class="starter-dot" id="starterDot1" title="Starter denne runde" aria-hidden="true"></span>
-          <input class="team-name-input" id="name1" value="Hold 2" maxlength="10" autocomplete="off" aria-label="Hold 2 navn">
-        </div>
-        <div class="score-num" id="score1" aria-live="polite">0</div>
-        <div class="score-sub">point</div>
-        <div class="bust-label" id="bust1" aria-live="polite"></div>
-      </div>
+  <main class="u-container u-container--narrow ch-main" id="indhold">
+    <div class="u-notice u-notice--warning" id="offlineBanner" role="status" hidden>
+      <b class="u-notice__level">Offline</b>
+      <span>Du har ingen forbindelse. Appen virker stadig.</span>
+    </div>
+
+    <section class="ch-scores" aria-label="Scoreoversigt">
+      <article class="u-card ch-score" id="board0">
+        <div class="ch-score__slot"><span class="u-chip u-chip--info" id="starterChip0" hidden>Starter</span></div>
+        <label class="u-visually-hidden" for="name0">Navn på hold 1</label>
+        <input class="u-field__control ch-score__name" id="name0" value="Hold 1" maxlength="10" autocomplete="off" enterkeyhint="done">
+        <div class="ch-score__num" id="score0">0</div>
+        <div class="ch-score__unit">point</div>
+        <div class="ch-score__slot" id="status0" aria-live="polite"></div>
+      </article>
+      <article class="u-card ch-score" id="board1">
+        <div class="ch-score__slot"><span class="u-chip u-chip--info" id="starterChip1" hidden>Starter</span></div>
+        <label class="u-visually-hidden" for="name1">Navn på hold 2</label>
+        <input class="u-field__control ch-score__name" id="name1" value="Hold 2" maxlength="10" autocomplete="off" enterkeyhint="done">
+        <div class="ch-score__num" id="score1">0</div>
+        <div class="ch-score__unit">point</div>
+        <div class="ch-score__slot" id="status1" aria-live="polite"></div>
+      </article>
     </section>
 
-    <section class="panel" aria-labelledby="roundHeading">
-      <div class="panel-header">
-        <span class="panel-title" id="roundHeading">Runde</span>
-        <span class="panel-round" id="roundNum">1</span>
-      </div>
-      <div class="panel-body">
-        <div class="starter-banner" id="starterBanner" role="button" tabindex="0" title="Tryk for at rette hvem der starter">
-          <span class="starter-icon">🎯</span>
-          <span id="starterText">Hold 1 starter</span>
-          <span class="swap-hint">(tryk for at rette)</span>
+    <section class="u-card ch-round" aria-labelledby="roundHeading">
+      <div class="ch-round__head">
+        <h2 class="u-h3" id="roundHeading">Runde <span id="roundNum" class="u-num">1</span></h2>
+        <div class="ch-starter">
+          <span id="starterText" aria-live="polite">Hold 1 starter</span>
+          <button class="u-btn u-btn--secondary" id="starterBtn" type="button" aria-label="Skift hvem der starter">Skift</button>
         </div>
-        <div class="bag-input-wrap">
-          <div class="bag-team-row">
-            <div class="bag-team-label" id="inputLabel0">Hold 1</div>
-            <div class="bag-row" id="bags0">
-              <button class="bag-btn" data-team="0" data-bag="0" aria-label="Hold 1 pose 1"></button>
-              <button class="bag-btn" data-team="0" data-bag="1" aria-label="Hold 1 pose 2"></button>
-              <button class="bag-btn" data-team="0" data-bag="2" aria-label="Hold 1 pose 3"></button>
-              <button class="bag-btn" data-team="0" data-bag="3" aria-label="Hold 1 pose 4"></button>
-            </div>
-            <div class="bag-score-preview" id="bagPreview0">0 point</div>
+      </div>
+
+      <div class="ch-bags">
+        <div class="ch-bags__team">
+          <h3 class="ch-bags__label" id="inputLabel0">Hold 1</h3>
+          <div class="ch-bags__row">
+            <button class="ch-bag" type="button" data-team="0" data-bag="0"></button>
+            <button class="ch-bag" type="button" data-team="0" data-bag="1"></button>
+            <button class="ch-bag" type="button" data-team="0" data-bag="2"></button>
+            <button class="ch-bag" type="button" data-team="0" data-bag="3"></button>
           </div>
-          <div class="bag-vs">vs</div>
-          <div class="bag-team-row">
-            <div class="bag-team-label" id="inputLabel1">Hold 2</div>
-            <div class="bag-row" id="bags1">
-              <button class="bag-btn" data-team="1" data-bag="0" aria-label="Hold 2 pose 1"></button>
-              <button class="bag-btn" data-team="1" data-bag="1" aria-label="Hold 2 pose 2"></button>
-              <button class="bag-btn" data-team="1" data-bag="2" aria-label="Hold 2 pose 3"></button>
-              <button class="bag-btn" data-team="1" data-bag="3" aria-label="Hold 2 pose 4"></button>
-            </div>
-            <div class="bag-score-preview" id="bagPreview1">0 point</div>
-          </div>
+          <p class="ch-bags__points u-num" id="bagPreview0">0 point</p>
         </div>
-        <div class="bag-net-preview" id="bagNetPreview"></div>
-        <button class="btn btn-primary btn-add" id="addRoundBtn">Registrér runde</button>
-        <div class="mode-note" id="modeInfo">Vinder ved præcis 21 — bust sender dig tilbage til 15</div>
+        <div class="ch-bags__vs" aria-hidden="true">mod</div>
+        <div class="ch-bags__team">
+          <h3 class="ch-bags__label" id="inputLabel1">Hold 2</h3>
+          <div class="ch-bags__row">
+            <button class="ch-bag" type="button" data-team="1" data-bag="0"></button>
+            <button class="ch-bag" type="button" data-team="1" data-bag="1"></button>
+            <button class="ch-bag" type="button" data-team="1" data-bag="2"></button>
+            <button class="ch-bag" type="button" data-team="1" data-bag="3"></button>
+          </div>
+          <p class="ch-bags__points u-num" id="bagPreview1">0 point</p>
+        </div>
+      </div>
+      <p class="ch-net" id="bagNetPreview" aria-live="polite"></p>
+
+      <button class="u-btn u-btn--primary ch-round__add" id="addRoundBtn" type="button">Registrér runde</button>
+
+      <div class="ch-mode">
+        <p class="u-field__label" aria-hidden="true">Vinder ved</p>
+        <fieldset class="u-segmented u-indicator">
+          <legend class="u-visually-hidden">Vinder ved</legend>
+          <label class="u-segmented__option"><input type="radio" name="mode" value="exact" checked>Præcis 21</label>
+          <label class="u-segmented__option"><input type="radio" name="mode" value="atleast">Mindst 21</label>
+        </fieldset>
+        <p class="ch-mode__info" id="modeInfo">Vinder ved præcis 21 — bust sender dig tilbage til 15</p>
       </div>
     </section>
 
-    <section class="history-wrap" aria-labelledby="historyHeading">
-      <div class="history-header-bar">
-        <span class="history-title" id="historyHeading">Rundehistorik</span>
-      </div>
-      <div class="history-list" id="historyList">
-        <div class="empty-note">Ingen runder endnu.</div>
-      </div>
+    <section class="u-card ch-history" aria-labelledby="historyHeading">
+      <h2 class="u-h3" id="historyHeading">Rundehistorik</h2>
+      <div id="historyList"></div>
     </section>
 
-    <div id="installHint" role="note">
-      <strong>Installer som app på iPhone</strong><br>
-      Tryk på Del → Føj til hjemmeskærm for at bruge uden browserbjælke
-      <br><span class="close-hint" id="dismissHintBtn">Luk</span>
+    <div class="u-notice u-notice--info" id="installHint" role="note" hidden>
+      <b class="u-notice__level">Tip</b>
+      <span>Installer som app på iPhone: tryk på Del → Føj til hjemmeskærm.</span>
+      <button class="u-btn u-btn--secondary" id="dismissHintBtn" type="button">Luk</button>
     </div>
   </main>
 
-  <footer class="site-footer">
-    <img src="https://auth.useful.dk/media/public/logo_2.svg" alt="Useful Inc">
-    © 2026 Useful Inc
+  <footer class="u-footer">
+    <div class="u-footer__inner">
+      <a class="u-wordmark" href="https://useful.dk/da"><span class="u-wordmark__mark"></span><span class="u-wordmark__name">Useful</span><span class="u-wordmark__app">Cornhole</span></a>
+      <div class="u-footer__links">
+        <a class="u-footer__link" href="https://useful.dk/da">useful.dk</a>
+        <span>© 2026 Useful Inc</span>
+      </div>
+    </div>
   </footer>
 
-  <div class="modal-overlay" id="winModal" role="dialog" aria-modal="true" aria-labelledby="winTitle">
-    <div class="modal-box">
-      <div class="modal-icon">🏆</div>
-      <div class="modal-title" id="winTitle">Hold 1 vinder!</div>
-      <div class="modal-sub" id="winSub">Tillykke!</div>
-      <div class="stats-grid" id="statsGrid"></div>
-      <button class="btn btn-primary" id="newGameBtn" style="width:100%">Ny kamp</button>
-    </div>
-  </div>
-
-  <div class="sheet-overlay" id="abortSheet" role="dialog" aria-modal="true" aria-labelledby="abortTitle">
-    <div class="sheet-box">
-      <div class="sheet-title" id="abortTitle">Afbryd spillet?</div>
-      <div class="sheet-sub">Alle point og runder nulstilles.<br>Dette kan ikke fortrydes.</div>
-      <div class="sheet-btns">
-        <button class="btn" id="abortCancelBtn">Fortsæt</button>
-        <button class="btn btn-error" id="abortConfirmBtn">Afbryd</button>
+  <dialog class="u-dialog" id="winDialog" aria-labelledby="winTitle" aria-describedby="winSub">
+    <form method="dialog">
+      <h2 class="u-dialog__title" id="winTitle">Hold 1 vinder!</h2>
+      <p class="u-dialog__body" id="winSub"></p>
+      <div class="ch-stats" id="statsGrid"></div>
+      <div class="u-dialog__actions">
+        <button class="u-btn u-btn--secondary" value="undo">Fortryd sidste runde</button>
+        <button class="u-btn u-btn--primary" value="new">Ny kamp</button>
       </div>
-    </div>
-  </div>
+    </form>
+  </dialog>
 
-  <div class="sheet-overlay" id="editSheet" role="dialog" aria-modal="true" aria-labelledby="editTitle">
-    <div class="sheet-box">
-      <div class="sheet-title" id="editTitle">Ret sidste runde</div>
-      <div class="sheet-sub" id="editSheetSub">Runde —</div>
-      <div class="edit-row">
-        <div class="input-group">
-          <div class="input-group-label" id="editLabel0">Hold 1</div>
-          <div class="counter">
-            <button class="counter-btn" id="editMinus0" aria-label="Sænk redigering Hold 1">−</button>
-            <div class="counter-val" id="editVal0">0</div>
-            <button class="counter-btn" id="editPlus0" aria-label="Hæv redigering Hold 1">+</button>
+  <dialog class="u-dialog" id="editDialog" aria-labelledby="editTitle" aria-describedby="editSheetSub">
+    <form method="dialog">
+      <h2 class="u-dialog__title" id="editTitle">Ret sidste runde</h2>
+      <p class="u-dialog__body" id="editSheetSub">Runde</p>
+      <div class="ch-edit">
+        <div class="ch-edit__team">
+          <span class="ch-bags__label" id="editLabel0">Hold 1</span>
+          <div class="ch-stepper">
+            <button class="u-btn u-btn--secondary" type="button" id="editMinus0" aria-label="Ét point mindre til Hold 1">−</button>
+            <output class="ch-stepper__val u-num" id="editVal0">0</output>
+            <button class="u-btn u-btn--secondary" type="button" id="editPlus0" aria-label="Ét point mere til Hold 1">+</button>
           </div>
         </div>
-        <div class="vs">vs</div>
-        <div class="input-group">
-          <div class="input-group-label" id="editLabel1">Hold 2</div>
-          <div class="counter">
-            <button class="counter-btn" id="editMinus1" aria-label="Sænk redigering Hold 2">−</button>
-            <div class="counter-val" id="editVal1">0</div>
-            <button class="counter-btn" id="editPlus1" aria-label="Hæv redigering Hold 2">+</button>
+        <div class="ch-edit__team">
+          <span class="ch-bags__label" id="editLabel1">Hold 2</span>
+          <div class="ch-stepper">
+            <button class="u-btn u-btn--secondary" type="button" id="editMinus1" aria-label="Ét point mindre til Hold 2">−</button>
+            <output class="ch-stepper__val u-num" id="editVal1">0</output>
+            <button class="u-btn u-btn--secondary" type="button" id="editPlus1" aria-label="Ét point mere til Hold 2">+</button>
           </div>
         </div>
       </div>
-      <div class="sheet-btns">
-        <button class="btn" id="editCancelBtn">Annuller</button>
-        <button class="btn btn-primary" id="saveEditBtn">Gem rettelse</button>
+      <div class="u-dialog__actions">
+        <button class="u-btn u-btn--secondary" value="cancel" autofocus>Annuller</button>
+        <button class="u-btn u-btn--danger" value="delete">Slet runden</button>
+        <button class="u-btn u-btn--primary" value="save">Gem rettelse</button>
       </div>
-      <div id="deleteConfirm" class="delete-confirm is-hidden">
-        <div class="delete-confirm-text">Er du sikker? Scoren rulles tilbage.</div>
-        <div class="delete-confirm-actions">
-          <button class="btn" id="deleteCancelBtn">Annuller</button>
-          <button class="btn btn-error" id="deleteConfirmBtn">Ja, slet</button>
-        </div>
-      </div>
-      <button class="btn btn-error" id="deleteBtn" style="width:100%">Slet denne runde</button>
-    </div>
-  </div>
+    </form>
+  </dialog>
 
-  <script src="./cornhole.js" defer></script>
+  <div class="u-toast-region" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./cornhole.js"></script>
 </body>
 </html>
