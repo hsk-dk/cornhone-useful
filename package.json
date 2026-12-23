@@ -1,0 +1,8 @@
+{
+  "name": "cornhole",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node scripts/check-design-lock.mjs && node --check cornhole.js"
+  }
+}
